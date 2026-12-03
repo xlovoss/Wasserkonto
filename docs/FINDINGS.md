@@ -287,3 +287,79 @@ pip install -e ".[analysis]"
 python analysis/winter_response.py
 python analysis/transfer_model.py
 ```
+
+## Which wells a rainfall-driven model may be applied to
+
+Every one of the 3,207 wells carries both site attributes and a published skill
+score, so an attribute either separates skill or it does not. Figures use the
+single-well CNN; the two LSTMs give the same ordering.
+
+### The textbook rule is wrong
+
+Excluding karstic and fractured settings, consolidated rock and confined
+conditions — the standard caution — **leaves a worse set behind**: 0.517 median
+and 13.9 % negative, against 0.527 and 9.5 % for what it would discard. Karstic
+and fractured wells score 0.495 against 0.520 for porous ones and fail less
+often. Consolidated rock beats unconsolidated. The lithological label of the
+aquifer is close to useless as a screen.
+
+### What separates skill is coupling to local recharge
+
+| Depth | n | NSE | | Screen length | n | NSE |
+|---|---|---|---|---|---|---|
+| ≤ 5 m | 164 | 0.610 | | ≤ 1 m | 292 | 0.554 |
+| 5–10 m | 600 | 0.562 | | 1–2 m | 668 | 0.548 |
+| 10–20 m | 618 | 0.508 | | 2–5 m | 457 | 0.489 |
+| 20–50 m | 444 | 0.512 | | 5–10 m | 176 | 0.463 |
+| > 50 m | 439 | 0.444 | | > 10 m | 124 | 0.419 |
+
+Third: HÜK250 geochemical class `m`, silicate **and** carbonate, meaning
+alternating sequences with aquitards, scores 0.392 with 26.2 % negative against
+0.553 for purely silicate settings, and survives control for operator.
+
+All three describe the same thing. A well tracks local recharge when it is
+shallow, screened over a short interval, and sits in one storey rather than a
+layered sequence. Geometry transfers where lithological labels do not.
+
+**The usable screen is `Depth ≤ 20 m` and `ScrLength ≤ 5 m`.** It keeps 58.3 %
+of wells with a depth, lifts the median from 0.523 to 0.550, and holds inside
+all eight agency networks large enough to test, at +0.028 to +0.399.
+
+A trap: wells with exactly two of four construction fields look catastrophic,
+0.261 median with 38.4 % negative. 221 of those 281 are HLNUG's, which reports
+depth and screen length but no filter position. That is one agency's reporting
+convention, not a data-quality signal.
+
+### Deviation from region-typical behaviour
+
+Maria Wetzel (BGR) proposed exactly this as the feasible analysis: find wells
+that behave unlike their region, then discuss the causes. Done here on skill
+scores rather than residuals, which is a coarser proxy — the finer version needs
+the series driven with HYRAS.
+
+Taking wells with negative skill inside a hydrogeological region that is
+otherwise modellable (region median above 0.4) gives **186 candidates in 17
+regions**, 65 of which also pass the construction screen and so are not
+explained by how they were built.
+
+**The sharpest case is a natural experiment.** Berlin and Brandenburg share
+hydrogeological region 13:
+
+| in region 13 | n | NSE median |
+|---|---|---|
+| Berlin, SenUMVK | 70 | 0.160 |
+| Brandenburg, LfU | 242 | 0.644 |
+| region as a whole | 489 | 0.652 |
+
+Same aquifer, same climate, and almost the same construction: median depth
+19.4 m in Berlin against 19.0 m in Brandenburg, with Berlin's screens *shorter*
+at 1.0 m against 3.0 m, which by the screen above should favour Berlin. The gap
+is 0.48 NSE and nothing in geology or well construction accounts for it. In
+region 14 the same comparison gives only 0.422 against 0.477, so this is
+specific, not a blanket city effect.
+
+**What it is not yet.** Abstraction is one candidate among several that Wetzel
+names: mine dewatering, irrigation, drainage and river impoundment. Berlin has
+several of them at once, including an impounded Spree that carries mine water
+from the Lausitz. The evidence supports *an anthropogenic influence in region
+13*, held against a geologically matched control. It does not yet name which.
