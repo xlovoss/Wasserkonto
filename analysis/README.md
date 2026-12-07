@@ -55,3 +55,15 @@ Getting this wrong costs more than accuracy. It produced an apparent
 systematic drift in the earlier version of this model that disappeared once
 the units were fixed. The retraction is documented in
 [`../docs/FINDINGS.md`](../docs/FINDINGS.md).
+
+**`pruefstand.py`** is the detection benchmark of
+[`../docs/PRUEFSTAND.md`](../docs/PRUEFSTAND.md). It adds artificial drawdowns
+to unremarkable wells, scores five residual generators with two scores, learns
+and removes the low-stand bias of the CNN residuals, and writes a consensus
+candidate list for all 3,207 wells. It reads a compact weekly matrix built from
+`dynamic/MW_*.csv`, the supplement's `median_predictions.csv.gz` and score file,
+the static features and the candidate list of `well_screening.py`. About three
+minutes.
+
+**`pruefstand_abbildungen.py`** draws the two figures of the benchmark from
+the output of `pruefstand.py` (same inputs, plus `--results`).

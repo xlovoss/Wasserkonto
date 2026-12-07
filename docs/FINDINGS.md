@@ -363,3 +363,37 @@ names: mine dewatering, irrigation, drainage and river impoundment. Berlin has
 several of them at once, including an impounded Spree that carries mine water
 from the Lausitz. The evidence supports *an anthropogenic influence in region
 13*, held against a geologically matched control. It does not yet name which.
+
+## How well can an anthropogenic signal be found at all?
+
+Full protocol, deviations and tables: [`PRUEFSTAND.md`](PRUEFSTAND.md),
+script `analysis/pruefstand.py`. The protocol was written before the first
+run; where a rule had to change, that is listed there.
+
+Artificial drawdowns of known shape and size (step, linear trend, summer
+abstraction) were added to the 2013–2022 test window of 1,611 unremarkable
+wells (CNN test NSE ≥ 0.5, not on the earlier candidate list, region with at
+least 20 wells). Strength is the ratio of signal variance to hydrograph
+variance, after Shapoori et al. (2015). Five reference methods produced
+residuals: the GEMS-GER single-well CNN, the CNN minus its neighbours' CNN
+residuals, a PCA reference after Lehr & Lischeid (2020) fitted on 1991–2012
+only, the same PCA fitted over the whole series as in the original, and the
+regional median.
+
+- **Below a variance ratio of 0.1 no method finds more than a third of the
+  signals** at a 5 % false-alarm rate. A step is found in more than half the
+  cases only from a ratio of 0.3, about 40 cm in the median well.
+- **The PCA fitted over the whole series absorbs 30 % of the signal** and is
+  the weakest method in every row. Fit the reference period only.
+- **No break test finds the summer drawdown**, the typical abstraction case.
+  It changes the seasonal shape, not the level.
+- **The low-stand bias is a neighbour problem, not a prediction problem.**
+  Correcting the CNN residual by its predicted level leaves 90 % of false
+  alarms dated in 2018–2020. Subtracting the neighbours' residuals cuts the
+  lowest-decile bias from +0.20 m to +0.08 m and those drought-dated false
+  alarms to 68 %, at slightly lower sensitivity.
+- **370 wells pass a two-of-three consensus with a datable break**; only 43 of
+  them were on the earlier list of 186. Berlin nearly vanishes (2 of 70 in
+  region 13), because an influence that predates 2013 has no onset in the test
+  window. Two thirds of the dated breaks fall in 2017–2018, so the list is a
+  screening for case studies, not an attribution.
