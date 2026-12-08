@@ -16,8 +16,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      # The analysis extras are installed too, so the method tests in
+      # tests/test_pruefstand.py run here instead of being skipped.
       - name: Install
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,analysis]"
       - name: Lint
         run: ruff check .
       # The suite is deliberately offline: parsers run against recorded

@@ -45,7 +45,7 @@ def ar1(n_rows, n, phi, sd):
     return out
 
 
-season = np.sin(2 * np.pi * (dates.dayofyear.to_numpy() - 80) / 365.25)
+season = np.sin(2 * np.pi * (dates.day_of_year.to_numpy() - 80) / 365.25)
 blocks, labels = [], []
 for reg in (1, 2):
     climate = ar1(2, len(dates), 0.97, 1.0)

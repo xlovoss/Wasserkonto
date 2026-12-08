@@ -5,9 +5,11 @@ Verfahren koennen und was nicht, damit eine spaetere Aenderung das nicht
 unbemerkt verschiebt.
 """
 
-import numpy as np
 import pytest
 
+# Die Verfahren brauchen die Analyse-Abhaengigkeiten (pip install -e ".[analysis]").
+# Ohne sie werden diese Tests uebersprungen statt die ganze Suite abzubrechen.
+np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 ps = pytest.importorskip("pruefstand")
 
