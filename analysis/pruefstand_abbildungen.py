@@ -2,6 +2,7 @@
 
 erkennungskurven.png  Trefferquote bei 5 % Fehlalarm ueber der Signalstaerke,
                       je Signaltyp und Score, Linien je Residuengeber.
+saisontest.png        Trefferquote des Saisontests je Signaltyp (Nachtrag 1).
 tiefstand_bias.png    Residuum ueber vorhergesagtem und beobachtetem Stand,
                       Anteil der Fehlalarme mit Bruch in 2018-2020.
 
@@ -16,6 +17,7 @@ import os
 import sys
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -68,6 +70,35 @@ def erkennungskurven(res, path):
     for ax, s in zip(axes.flat, "abcdef"):
         letter(ax, s)
     fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def saisontest(res, path):
+    sig = {"sommer": "Sommerabsenkung", "frueh": "Frühe Entnahme", "sprung": "Sprung", "trend": "Trend"}
+    fig, axes = plt.subplots(1, 4, figsize=(7.2, 2.6), sharey=True)
+    for ax, (sg, tt) in zip(axes, sig.items()):
+        for g, (lab, col) in GEB.items():
+            d = res[(res.geber == g) & (res.score == "saison") & (res.signal == sg)].sort_values("staerke")
+            ax.fill_between(d.staerke, d.tpr_lo, d.tpr_hi, color=col, alpha=0.15, lw=0)
+            ax.plot(d.staerke, d.tpr, color=col, lw=1.8 if g == "cnn_nachbar" else 1.1, marker="o", ms=2.5, label=lab)
+        ref = res[(res.geber == "cnn") & (res.score == "abweichung") & (res.signal == sg)].sort_values("staerke")
+        ax.plot(ref.staerke, ref.tpr, color="black", lw=1.0, ls=":", label="zum Vergleich: CNN-Abweichungsmaß")
+        ax.axhline(ps.FPR, color="0.5", lw=0.7, ls="--")
+        ax.set_xscale("log")
+        ax.set_xticks([0.01, 0.1, 1])
+        ax.set_xticklabels(["0,01", "0,1", "1"])
+        ax.set_ylim(0, 1.02)
+        ax.margins(x=0.04)
+        ax.yaxis.set_major_formatter(KOMMA)
+        ax.set_title(tt)
+        ax.set_xlabel("Signalstärke")
+    axes[0].set_ylabel("Saisontest\nTrefferquote")
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.02), handlelength=1.6)
+    for ax, s in zip(axes, "abcd"):
+        letter(ax, s)
+    fig.tight_layout(rect=(0, 0.15, 1, 1))
     fig.savefig(path)
     plt.close(fig)
 
@@ -155,6 +186,7 @@ def main() -> None:
     res = pd.read_csv(os.path.join(a.results, "pruefstand_ergebnisse.csv"))
     diag = pd.read_csv(os.path.join(a.results, "pruefstand_bias_fehlalarme.csv"))
     erkennungskurven(res, os.path.join(a.results, "erkennungskurven.png"))
+    saisontest(res, os.path.join(a.results, "saisontest.png"))
     tiefstand_bias((a.npz, a.predictions, a.perf, a.static, a.candidates), diag,
                    os.path.join(a.results, "tiefstand_bias.png"))
 

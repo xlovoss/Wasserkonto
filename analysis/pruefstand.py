@@ -41,9 +41,12 @@ HIST_TO_YEAR = 2012
 ONSET_FROM = pd.Timestamp("2015-01-05")
 ONSET_TO = pd.Timestamp("2020-12-28")
 STRENGTHS = (0.01, 0.03, 0.1, 0.3, 1.0)
-TYPES = ("sprung", "trend", "sommer")
+TYPES = ("sprung", "trend", "sommer", "frueh")   # "frueh": Nachtrag 1, hinten angehaengt
 SOMMER_WEEKS = (22, 39)
+FRUEH_WEEKS = (14, 30)
 SOMMER_TAU = 6.0
+SAISON_SPLITS = (2015, 2021)   # erstes "Nachher"-Jahr des Saisontests
+SAISON_MIN_WEEKS = 13
 MIN_REGION = 20
 NSE_MIN = 0.5
 N_SUB = 100
@@ -192,9 +195,10 @@ def signal_shapes(dates_te, onset_idx, kind):
         return (t >= onset_idx).astype(float)
     if kind == "trend":
         return np.clip((t - onset_idx) / (n - 1 - onset_idx), 0, None)
-    if kind == "sommer":
+    if kind in ("sommer", "frueh"):
+        w0, w1 = SOMMER_WEEKS if kind == "sommer" else FRUEH_WEEKS
         week = dates_te.isocalendar().week.to_numpy()
-        pump = ((week >= SOMMER_WEEKS[0]) & (week <= SOMMER_WEEKS[1]) & (t >= onset_idx)).astype(float)
+        pump = ((week >= w0) & (week <= w1) & (t >= onset_idx)).astype(float)
         k = np.exp(-1.0 / SOMMER_TAU)
         out = np.zeros(n)
         for i in range(n):
@@ -260,6 +264,64 @@ def score_cusum(E, mode="segment"):
     return stat, k
 
 
+def hydro_halves(dates_te):
+    """Hydrologisches Jahr (Nov-Okt) und Sommerhalbjahr (Mai-Okt) je Woche."""
+    m = np.asarray(dates_te.month)
+    hy = np.asarray(dates_te.year) + (m >= 11)
+    summer = (m >= 5) & (m <= 10)
+    return hy, summer
+
+
+def saison_years(dates_te):
+    """Hydrologische Jahre mit mindestens SAISON_MIN_WEEKS Wochen je Halbjahr."""
+    hy, summer = hydro_halves(dates_te)
+    ok = [y for y in np.unique(hy)
+          if (summer & (hy == y)).sum() >= SAISON_MIN_WEEKS and (~summer & (hy == y)).sum() >= SAISON_MIN_WEEKS]
+    return np.array(ok)
+
+
+def saison_differences(E, dates_te):
+    """D_y = Mittel Sommerhalbjahr minus Mittel Winterhalbjahr, je Zeile und hydrologischem Jahr."""
+    hy, summer = hydro_halves(dates_te)
+    years = saison_years(dates_te)
+    D = np.empty((E.shape[0], len(years)))
+    for j, y in enumerate(years):
+        D[:, j] = E[:, summer & (hy == y)].mean(1) - E[:, ~summer & (hy == y)].mean(1)
+    return D, years
+
+
+def score_saison(E, dates_te):
+    """Saisontest (Nachtrag 1): einseitiger Max-t-Test auf einen tieferen Sommer nach dem Bruch.
+
+    Gibt den Score und das geschaetzte erste betroffene hydrologische Jahr zurueck.
+    """
+    D, years = saison_differences(E, dates_te)
+    best = np.full(len(D), -np.inf)
+    k_best = np.full(len(D), -1)
+    for k in range(SAISON_SPLITS[0], SAISON_SPLITS[1] + 1):
+        b, a = years < k, years >= k
+        n1, n2 = b.sum(), a.sum()
+        if n1 < 2 or n2 < 2:
+            continue
+        mb, ma = D[:, b].mean(1), D[:, a].mean(1)
+        ss = ((D[:, b] - mb[:, None]) ** 2).sum(1) + ((D[:, a] - ma[:, None]) ** 2).sum(1)
+        sp = np.sqrt(ss / (n1 + n2 - 2))
+        t = (mb - ma) / (np.maximum(sp, 1e-12) * np.sqrt(1 / n1 + 1 / n2))
+        upd = t > best
+        best[upd], k_best[upd] = t[upd], k
+    return best, k_best
+
+
+def saison_true_year(S, dates_te):
+    """Erstes hydrologisches Jahr, dessen Sommer-Mittel des Signals >= 10 % seines Maximums ist."""
+    hy, summer = hydro_halves(dates_te)
+    years = saison_years(dates_te)
+    M = np.column_stack([-S[:, summer & (hy == y)].mean(1) for y in years])
+    reached = M >= 0.1 * M.max(1, keepdims=True)  # noqa: SIM300
+    first = np.argmax(reached, axis=1)
+    return years[first]
+
+
 def auc(x, y):
     """P(x > y) + 0,5 P(x = y), x Signal, y Kontrolle."""
     allv = np.concatenate([x, y])
@@ -268,12 +330,15 @@ def auc(x, y):
     return (rx - len(x) * (len(x) + 1) / 2) / (len(x) * len(y))
 
 
-def metrics(x, y, onset=None, onset_hat=None, rng=None, n_boot=N_BOOT):
+def metrics(x, y, onset=None, onset_hat=None, rng=None, n_boot=N_BOOT, unit="wochen"):
     thr = np.quantile(y, 1 - FPR)
     res = {"auc": auc(x, y), "tpr": float((x > thr).mean()), "thr": float(thr)}
     if onset is not None:
         hit = x > thr
-        res["onset_err_wochen"] = float(np.median(np.abs(onset_hat[hit] - onset[hit]))) if hit.any() else np.nan
+        err = np.abs(onset_hat[hit] - onset[hit])
+        res[f"onset_err_{unit}"] = float(np.median(err)) if hit.any() else np.nan
+        if unit == "jahre":
+            res["onset_exakt"] = float((err == 0).mean()) if hit.any() else np.nan
     if rng is not None:
         n = len(x)
         a_b, t_b = np.empty(n_boot), np.empty(n_boot)
@@ -389,10 +454,13 @@ def run(npz, predictions, perf, static, candidates, output, verbose=True):
     low = obs <= q10
 
     rng_b = np.random.default_rng(SEED + 2)
+    rng_s = np.random.default_rng(SEED + 4)   # Nachtrag 1: eigener Strom fuer neue Zeilen
+    true_year = {key: saison_true_year(S, dte) for key, (S, on, a) in cases.items()}
     rows, diag = [], []
     for g, E0 in base.items():
         y_abw = score_abw(E0, vh)
         y_pro, _ = score_cusum(E0, "protokoll")
+        y_sai, _ = score_saison(E0, dte)
         y_seg, k_seg = score_cusum(E0, "segment")
         thr_seg = np.quantile(y_seg, 1 - FPR)
         yrs = dte[k_seg[y_seg > thr_seg]].year
@@ -412,9 +480,13 @@ def run(npz, predictions, perf, static, candidates, output, verbose=True):
                       "a_q75_m": float(np.quantile(a, .75)), "n": len(hosts)}
             x_pro, oh_pro = score_cusum(E1, "protokoll")
             x_seg, oh_seg = score_cusum(E1, "segment")
-            rows.append({**common, "score": "abweichung", **metrics(score_abw(E1, vh), y_abw, rng=rng_b)})
-            rows.append({**common, "score": "cusum_protokoll", **metrics(x_pro, y_pro, on, oh_pro, rng=rng_b)})
-            rows.append({**common, "score": "cusum_segment", **metrics(x_seg, y_seg, on, oh_seg, rng=rng_b)})
+            x_sai, oh_sai = score_saison(E1, dte)
+            rr = rng_b if kind in ("sprung", "trend", "sommer") else rng_s
+            rows.append({**common, "score": "abweichung", **metrics(score_abw(E1, vh), y_abw, rng=rr)})
+            rows.append({**common, "score": "cusum_protokoll", **metrics(x_pro, y_pro, on, oh_pro, rng=rr)})
+            rows.append({**common, "score": "cusum_segment", **metrics(x_seg, y_seg, on, oh_seg, rng=rr)})
+            rows.append({**common, "score": "saison",
+                         **metrics(x_sai, y_sai, true_year[(kind, r)], oh_sai, rng=rng_s, unit="jahre")})
     res = pd.DataFrame(rows)
     diag = pd.DataFrame(diag)
 
@@ -446,6 +518,24 @@ def run(npz, predictions, perf, static, candidates, output, verbose=True):
     cand["datierbar"] = cand[[f"fam_{f}_bruch" for f in fam]].any(axis=1)
     cand["kandidat_neu"] = (cand.n_familien >= 2) & cand.datierbar
 
+    # Saison-Kandidaten (Nachtrag 1)
+    fam_s = {"modell": "cnn_nachbar", "pca": "pca_oos", "region": "regionsmedian"}
+    for g in fam_s.values():
+        thr = np.quantile(score_saison(base[g], dte)[0], 1 - FPR)
+        E = gens_all[g]
+        ok = ~np.isnan(E).any(1)
+        sc_, kk = np.full(len(ids), np.nan), np.full(len(ids), -1)
+        s2, k2 = score_saison(E[ok], dte)
+        sc_[ok], kk[ok] = s2, k2
+        cand[f"{g}_saison"] = sc_
+        cand[f"{g}_flag_saison"] = sc_ > thr
+        cand[f"{g}_saison_jahr"] = np.where(kk > 0, kk, np.nan)
+    flags_s = cand[[f"{g}_flag_saison" for g in fam_s.values()]]
+    cand["n_familien_saison"] = flags_s.sum(axis=1)
+    cand["saison_kandidat"] = cand.n_familien_saison >= 2
+    yrs = cand[[f"{g}_saison_jahr" for g in fam_s.values()]].where(flags_s.to_numpy())
+    cand["saison_jahr_median"] = yrs.median(axis=1)
+
     def onset_med(r):
         d = [pd.Timestamp(r[f"{g}_beginn"]) for g in ("cnn_korr", "pca_oos", "pca_lehr", "regionsmedian")
              if r[f"{g}_flag_cusum"] and r[f"{g}_beginn"]]
@@ -457,10 +547,11 @@ def run(npz, predictions, perf, static, candidates, output, verbose=True):
     diag.to_csv(os.path.join(output, "pruefstand_bias_fehlalarme.csv"), index=False)
     cand.to_csv(os.path.join(output, "kandidaten_alle.csv"), index=False)
     cand[cand.kandidat_neu].to_csv(os.path.join(output, "kandidaten_konsens.csv"), index=False)
+    cand[cand.saison_kandidat].to_csv(os.path.join(output, "kandidaten_saison.csv"), index=False)
     pd.DataFrame(kinfo).T.rename_axis("hyraum").to_csv(os.path.join(output, "pruefstand_pca_regionen.csv"))
     if verbose:
         print(diag.round(3).to_string(index=False))
-        print(f"Konsens-Kandidaten: {int(cand.kandidat_neu.sum())}")
+        print(f"Konsens-Kandidaten: {int(cand.kandidat_neu.sum())}, Saison-Kandidaten: {int(cand.saison_kandidat.sum())}")
     return {"res": res, "diag": diag, "cand": cand, "kinfo": kinfo}
 
 

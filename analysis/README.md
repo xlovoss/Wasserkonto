@@ -62,8 +62,16 @@ to unremarkable wells, scores five residual generators with two scores, learns
 and removes the low-stand bias of the CNN residuals, and writes a consensus
 candidate list for all 3,207 wells. It reads a compact weekly matrix built from
 `dynamic/MW_*.csv`, the supplement's `median_predictions.csv.gz` and score file,
-the static features and the candidate list of `well_screening.py`. About three
+the static features and the candidate list of `well_screening.py`. About six
 minutes.
 
 **`pruefstand_abbildungen.py`** draws the two figures of the benchmark from
 the output of `pruefstand.py` (same inputs, plus `--results`).
+
+**`build_weekly_matrix.py`** turns the 3,207 GEMS-GER CSV files (about 1 GB)
+into the 27 MB weekly matrix that `pruefstand.py` reads. Any other network
+brought onto a common weekly grid works the same way.
+
+A step-by-step guide in German, for agencies, utilities and students who want
+to run this on their own data, is in [`../docs/LEITFADEN.md`](../docs/LEITFADEN.md).
+A runnable miniature with synthetic data is `../examples/pruefstand_beispiel.py`.

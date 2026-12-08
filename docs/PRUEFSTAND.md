@@ -294,5 +294,144 @@ python analysis/pruefstand.py --npz gems_ger_v5_wochen.npz \
   --candidates output/anomaly_candidates_single.csv --output output
 ```
 
-Die Wochenmatrix entsteht aus `dynamic/MW_*.csv` (Spalten GWL, GWL_flag,
-HYRAS_pr, DWD_evapo_p), Laufzeit etwa drei Minuten.
+Die Wochenmatrix entsteht mit `analysis/build_weekly_matrix.py` aus
+`dynamic/MW_*.csv`. Der ganze Lauf dauert etwa sechs Minuten, die Abbildungen
+zeichnet `analysis/pruefstand_abbildungen.py`. Einstieg und Ablauf für eigene
+Messnetze: [`LEITFADEN.md`](LEITFADEN.md).
+
+## Nachtrag 1: Saisontest
+
+Festgelegt am 08.12.2026, **bevor** er gerechnet wurde. Anlass: Für die
+Sommerabsenkung schlug kein Bruchtest an, weil sie die Jahresform ändert und
+nicht das Niveau.
+
+### Score
+
+Für jedes hydrologische Jahr y (November bis Oktober) im Testfenster mit
+mindestens 13 Wochen in beiden Halbjahren:
+
+D_y = Mittel des Residuums im Sommerhalbjahr (Mai bis Oktober)
+minus Mittel im Winterhalbjahr (November bis April).
+
+Das ergibt zehn Werte, hydrologische Jahre 2013 bis 2022. Für jede Teilung
+mit erstem „Nachher“-Jahr k = 2015 bis 2021:
+
+t_k = (Mittel D vorher − Mittel D nachher) / (s_p · √(1/n₁ + 1/n₂)),
+
+s_p ist die gepoolte Standardabweichung innerhalb der beiden Abschnitte, also
+nicht über einen möglichen Bruch hinweg geschätzt (Lehre aus der
+CUSUM-Protokollfassung). **Score = max_k t_k**, einseitig: gesucht wird ein
+Sommer, der nach dem Bruch tiefer liegt als vorher, relativ zum Winter. Das
+k mit dem höchsten t ist das geschätzte erste betroffene Jahr.
+
+Die Halbjahre kommen aus der hydrologischen Praxis, nicht aus der Form des
+eingebauten Signals.
+
+### Robustheitsvariante
+
+Damit der Score nicht nur das eigene Signal wiedererkennt, kommt ein vierter
+Signaltyp dazu, **frühe Entnahme**: wie die Sommerabsenkung, aber in den
+Kalenderwochen 14 bis 30 (April bis Juli). Der Typ wird hinten an die Liste
+gehängt, die Signale der bisherigen drei Typen bleiben dadurch identisch.
+
+### Maße
+
+Wie bisher: AUC, Trefferquote bei 5 % Fehlalarm, Bootstrap über Wirte, für
+alle sechs Residuengeber und alle vier Signaltypen. Sprung und Trend zeigen,
+wie selektiv der Score ist. Beginnfehler in Jahren: wahres erstes Jahr ist das
+erste hydrologische Jahr, dessen Sommerhalbjahres-Mittel des Signals mindestens
+10 % seines größten Sommerhalbjahres-Mittels erreicht. Für die neuen Zeilen
+läuft ein eigener Zufallsstrom (Saat + 4), damit alle bisherigen Zahlen
+unverändert bleiben.
+
+### Saison-Kandidaten
+
+Alle Messstellen werden bewertet. Familien: Modell = CNN minus Nachbarn (im
+ersten Lauf der beste Kompromiss), PCA = PCA außerhalb der Stichprobe (die
+Originalfassung nimmt Signal auf), Region = Regionsmedian. Saison-Kandidat ist,
+wer in mindestens zwei der drei Familien über der 5-%-Schwelle liegt.
+Geschätztes erstes Jahr: Median der Familien mit Treffer. Die Liste steht
+getrennt von der Konsensliste des ersten Laufs.
+
+### Ergebnisse des Saisontests
+
+Gerechnet mit `analysis/pruefstand.py`, alle Zahlen in
+`pruefstand_ergebnisse.csv` (Score `saison`), Kurven in `saisontest.png`. Die
+240 Zeilen des ersten Laufs sind dabei auf die letzte Stelle unverändert
+geblieben. (Die gestern verschickte Tabelle stammte aus den Arbeitszellen;
+deren Bootstrap-Intervalle wichen um bis zu 0,007 vom Skript ab, die
+Punktwerte nicht. Ab jetzt ist die Tabelle die Skriptausgabe.)
+
+Trefferquote bei 5 % Fehlalarm:
+
+| Signal, r | CNN | CNN − Nachbarn | PCA außerhalb | PCA wie Lehr | Regionsmedian | zum Vergleich: CNN-Abweichungsmaß |
+|---|---|---|---|---|---|---|
+| Sommer 0,03 | 0,21 | 0,29 | 0,27 | 0,27 | 0,19 | 0,11 |
+| Sommer 0,1 | 0,48 | 0,60 | 0,56 | 0,54 | 0,41 | 0,20 |
+| Sommer 0,3 | 0,84 | 0,89 | 0,87 | 0,84 | 0,77 | 0,48 |
+| Frühe Entnahme 0,1 | 0,50 | 0,62 | 0,58 | 0,56 | 0,43 | 0,19 |
+| Frühe Entnahme 0,3 | 0,85 | 0,89 | 0,88 | 0,86 | 0,78 | 0,45 |
+| Sprung 1 | 0,03 | 0,04 | 0,03 | 0,03 | 0,03 | 0,98 |
+| Trend 1 | 0,26 | 0,37 | 0,34 | 0,29 | 0,25 | 0,97 |
+
+**Der Saisontest findet Sommerabsenkungen dreimal so oft** wie das
+Abweichungsmaß: bei r = 0,1 (im Median 36 cm Spitzenabsenkung) 60 % statt
+20 %, bei r = 0,3 bis zu 89 %. **Er erkennt nicht nur das eigene Signal**: Die
+frühe Entnahme (April bis Juli) wird genauso gut gefunden. **Er ist
+selektiv**: Sprünge bleiben auf Zufallsniveau, Trends schlagen erst bei r = 1
+in einem Viertel bis gut einem Drittel der Fälle an. **Er datiert**: ab r = 0,1
+liegt der Median des Fehlers bei 0 Jahren, 52 % bis 64 % der Treffer treffen
+das erste betroffene Jahr exakt, bei r = 0,3 69 % bis 78 %. Am besten
+schneiden CNN minus Nachbarn und die PCA-Referenz ab.
+
+**Dürrejahre stören ihn kaum.** Die 81 Fehlalarme je Geber unter den
+unveränderten Wirten verteilen sich über alle möglichen Bruchjahre; auf 2018
+entfallen 9 bis 12, keine Häufung wie beim Bruchtest.
+
+**Gegenprüfung:** Eine unabhängige Zweitimplementierung (Gruppierung mit
+pandas, t-Test aus scipy) ergibt an 60 zufälligen Messstellen dieselben Scores
+(größte Abweichung 9e-16) und dieselben Jahre.
+
+### Saison-Kandidaten im echten Netz
+
+120 Messstellen schlagen in mindestens zwei der drei Familien an
+(`kandidaten_saison.csv`). **Das ist kaum mehr, als Fehlalarme erwarten
+lassen**: Unter den unauffälligen Wirten erfüllen 3,5 % die Regel, unter den
+übrigen Messstellen in denselben Räumen 4,2 % (63 von 1.494, erwartet 53). Die
+drei Familien schlagen an denselben Messstellen an, deshalb senkt „zwei von
+drei“ die Fehlalarmrate nur von 5 % auf 3,5 %. Ein flächiges Saisonmuster
+gibt es nicht.
+
+**Örtlich gibt es zwei Häufungen**, die auch nach Korrektur für 34 getestete
+Gruppen (Behörde × Raum mit mindestens 20 Messstellen, Bonferroni-Schwelle
+0,0015) bestehen:
+
+| Gruppe | Saison-Kandidaten | erwartet bei 3,5 % | p | Lage |
+|---|---|---|---|---|
+| NLWKN, Raum 13 | 11 von 73 | 2,6 | 5e-5 | um Gifhorn (3) und um Nordhorn/Lingen (7), eine weitere bei 53,1° N 7,4° O |
+| TLUBN, Raum 52 | 5 von 21 | 0,7 | 7e-4 | im Werratal um Vacha und Bad Salzungen |
+
+Alle elf niedersächsischen Kandidaten sind Wirte, also Messstellen, an denen
+das CNN gut funktioniert und die sonst nirgends auffallen. Ein trockeneres
+Sommerklima vor Ort erklärt die Häufungen nicht: Derselbe Saisontest auf den
+HYRAS-Niederschlag, gegen den Median des Raums, ergibt für die elf
+Messstellen im Median das 12. Perzentil ihres Raums, für die fünf Thüringer
+das 18. Perzentil. Dort wurden die Sommer also eher relativ feuchter.
+
+Der Landkreis Gifhorn gehört zu den am stärksten beregneten Kreisen
+Deutschlands ([Faktenblatt Zusatzwasser, Niedersachsen](https://www.umwelt.niedersachsen.de/download/150212/Faktenblatt_Zusatzwasser.pdf)). Das macht Beregnung zu einer naheliegenden Hypothese, aber nicht
+zu einem Befund: Landnutzungsänderung, Dränung oder Förderung sind genauso
+denkbar. Beide Häufungen sind Kandidaten für die erste Fallstudie, mit
+Rückfrage bei Landkreis, Landwirtschaftskammer oder Wasserversorger.
+
+### Was daraus folgt (Nachtrag)
+
+1. Für saisonale Entnahmen ist der Saisontest das Mittel der Wahl, zusammen
+   mit CNN minus Nachbarn oder der PCA-Referenz als Erwartung.
+2. Er ist ab r = 0,03 (im Median rund 20 cm) messbar besser als Zufall und ab
+   r = 0,1 in mehr als der Hälfte der Fälle erfolgreich, eine Stufe früher als
+   jeder andere Test.
+3. Die Mehrheitsregel über Familien bringt wenig, weil die Familien dieselben
+   Messstellen markieren. Eine Kandidatenliste ist erst im Vergleich mit der
+   Fehlalarmrate der Wirte aussagekräftig, und eine örtliche Häufung sagt mehr
+   als die Liste selbst.

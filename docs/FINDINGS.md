@@ -397,3 +397,25 @@ regional median.
   region 13), because an influence that predates 2013 has no onset in the test
   window. Two thirds of the dated breaks fall in 2017–2018, so the list is a
   screening for case studies, not an attribution.
+
+### A seasonal test for summer abstraction (amendment, fixed before it was run)
+
+Per hydrological year, the mean residual in May–October minus the mean in
+November–April; the score is the largest one-sided t over the splits
+2015–2021, with the spread pooled within each segment.
+
+- **It finds summer drawdowns three times as often** as the deviation score:
+  60 % instead of 20 % at a variance ratio of 0.1 (36 cm peak in the median
+  well), up to 89 % at 0.3. An earlier abstraction window (April–July), added
+  so the test would not just recognise its own signal, is found equally well.
+- **It is selective and dates the onset.** Steps stay at chance level; from a
+  ratio of 0.1 the median dating error is zero years.
+- **Drought years barely disturb it.** False alarms spread over all possible
+  break years instead of piling up in 2018.
+- **In the real network there is no broad seasonal signal**: 3.5 % of the
+  unremarkable wells and 4.2 % of the others pass a two-of-three rule. Two
+  local clusters survive a Bonferroni correction: NLWKN wells around Gifhorn and
+  Nordhorn/Lingen (11 of 73, p = 5e-5) and TLUBN wells in the Werra valley
+  (5 of 21, p = 7e-4). Summers there did not become relatively drier, so local
+  climate does not explain them. Irrigation is a plausible hypothesis for
+  Gifhorn, not a finding. Both are candidates for the first case study.

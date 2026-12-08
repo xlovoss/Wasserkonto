@@ -89,13 +89,29 @@ from 1991 to 2022, taken from the open GEMS-GER reference dataset.
 Full detail, including what was retracted and why, is in
 [`docs/FINDINGS.md`](docs/FINDINGS.md).
 
+## Finding human influence in groundwater records
+
+Can an abstraction, a new well field or a drained area be seen in a
+groundwater record, without abstraction data? The repository holds a test bench
+that answers this with numbers: artificial drawdowns of known size are added to
+real GEMS-GER records, and each method is scored on how many it finds at a
+fixed false-alarm rate.
+
+- **Start here:** [`docs/LEITFADEN.md`](docs/LEITFADEN.md), a step-by-step guide
+  (German) for running this on GEMS-GER or your own network.
+- **Try it in seconds:** `python examples/pruefstand_beispiel.py` builds a small
+  synthetic network and runs the whole chain.
+- **What the methods can and cannot do:** `pytest tests/test_pruefstand.py`.
+- **All results, protocol and deviations:** [`docs/PRUEFSTAND.md`](docs/PRUEFSTAND.md).
+
 ## Repository layout
 
 ```
 src/wasserkonto/     archive core: storage, ledger, HTTP, CLI
 src/wasserkonto/sources/   one file per data source
-analysis/            the preliminary study, as it was run
-tests/               invariants and parsers, no network needed
+analysis/            the preliminary study and the test bench, as run
+examples/            runnable miniatures with synthetic data
+tests/               invariants, parsers and method checks, no network needed
 docs/                architecture, data sources, findings
 deploy/              systemd units for unattended collection
 ```
